@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Μνήμη: Ταιριάξτε Ζώο με Επίθετο — Δημιουργός: ΧΑΡΑΛΑΜΠΟΣ ΔΙΑΜΑΝΤΗΣ</title>
+  <style>
+    @font-face{font-family:DejaVuSansLocal; src: local('DejaVu Sans'), local('DejaVuSans');}
+    :root{--card-bg:#ffffff;--border:#222}
+    html,body{height:100%;margin:0;background:#fff;font-family:DejaVuSansLocal, DejaVu Sans, Arial, sans-serif;color:#111}
+    .wrap{max-width:960px;margin:18px auto;padding:10px}
+    h1{font-size:1.3rem;margin:0 0 8px}
+    p.lead{margin:0 0 12px;font-size:1rem}
+
+    .board{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    .card{position:relative;padding-top:100%; /* square */ border:3px solid var(--border);border-radius:10px;cursor:pointer;overflow:hidden}
+    .face{position:absolute;inset:6px;border-radius:7px;display:flex;align-items:center;justify-content:center;backface-visibility:hidden;font-size:1rem}
+    .front{background:var(--card-bg);font-weight:700;transform:rotateY(0deg)}
+    .back{background:#fbfbfb;transform:rotateY(180deg)}
+    .card.flipped .front{transform:rotateY(180deg)}
+    .card.flipped .back{transform:rotateY(360deg)}
+    .card.matched{opacity:0.5;cursor:default}
+
+    .controls{display:flex;gap:8px;align-items:center;margin-top:12px}
+    button{padding:8px 12px;border-radius:8px;border:2px solid var(--border);background:#fff;cursor:pointer}
+    .status{margin-left:auto;font-weight:700}
+    .creator{margin-top:12px;font-size:0.9rem;font-weight:600}
+
+    /* Εμφάνιση για εκτύπωση A4: 4x4 σελίδα */
+    @media print{
+      .wrap{max-width:100%;padding:10mm}
+      .card{border-width:1px}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Μνήμη: Ταιριάξτε Ζώο με Επίθετο</h1>
+    <p class="lead">Πάτησε δύο κάρτες για να τις γυρίσεις. Βρες τα ζευγάρια (ζώο ↔ επίθετο). Κατάλληλο για παιδιά 10–12 ετών.</p>
+
+    <div class="board" id="board" aria-live="polite"></div>
+
+    <div class="controls">
+      <button id="restart">Νέα Τράπουλα</button>
+      <button id="showAll">Εμφάνισε Όλες</button>
+      <div class="status">Ζευγάρια: <span id="found">0</span>/8</div>
+    </div>
+
+    <div class="creator">Δημιουργός: ΧΑΡΑΛΑΜΠΟΣ ΔΙΑΜΑΝΤΗΣ</div>
+  </div>
+
+  <script>
+    // Οχτώ ζεύγη (ζώο - επίθετο)
+    const pairs = [
+      {key:'αλεπου', animal:'Αλεπού', adj:'Πονηρή'},
+      {key:'λιονταρι', animal:'Λιοντάρι', adj:'Γενναίο'},
+      {key:'ελαφι', animal:'Ελάφι', adj:'Ευαίσθητο'},
+      {key:'κουκουβαγια', animal:'Κουκουβάγια', adj:'Έξυπνη'},
+      {key:'γατα', animal:'Γάτα', adj:'Ανεξάρτητη'},
+      {key:'σκυλος', animal:'Σκύλος', adj:'Πιστός'},
+      {key:'δελφινι', animal:'Δελφίνι', adj:'Παιχνιδιάρικο'},
+      {key:'προβατο', animal:'Πρόβατο', adj:'Φιλήσυχο'}
+    ];
+
+    // Δημιούργησε κάρτες: για κάθε ζεύγος μια animal και μια adj
+    let cards = [];
+    pairs.forEach(p=>{
+      cards.push({id: p.key+'-a', pair:p.key, type:'animal', text:p.animal});
+      cards.push({id: p.key+'-b', pair:p.key, type:'adj', text:p.adj});
+    });
+
+    // shuffle
+    function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+    let boardCards = shuffle(cards.slice());
+
+    const board = document.getElementById('board');
+    const foundEl = document.getElementById('found');
+    let first=null, second=null; let lock=false; let found=0;
+
+    function render(){
+      board.innerHTML='';
+      boardCards.forEach(c=>{
+        const card = document.createElement('div'); card.className='card'; card.setAttribute('data-id',c.id); card.setAttribute('data-pair',c.pair);
+        const front = document.createElement('div'); front.className='face front'; front.textContent='?';
+        const back = document.createElement('div'); back.className='face back'; back.textContent=c.text;
+        card.appendChild(front); card.appendChild(back);
+        card.addEventListener('click', ()=>onCardClick(card,c));
+        board.appendChild(card);
+      });
+      foundEl.textContent = found;
+    }
+
+    function onCardClick(card,c){
+      if(lock) return; if(card.classList.contains('flipped') || card.classList.contains('matched')) return;
+      card.classList.add('flipped');
+      if(!first){ first = {card,c}; return; }
+      second = {card,c};
+      checkMatch();
+    }
+
+    function checkMatch(){
+      if(first.c.pair === second.c.pair && first.c.id !== second.c.id){
+        // match
+        first.card.classList.add('matched'); second.card.classList.add('matched');
+        found++;
+        resetTurn();
+        if(found===pairs.length){ setTimeout(()=>alert('Συγχαρητήρια! Βρήκες όλα τα ζευγάρια.'),200); }
+      } else {
+        // όχι match
+        lock=true;
+        setTimeout(()=>{
+          first.card.classList.remove('flipped'); second.card.classList.remove('flipped');
+          resetTurn();
+          lock=false;
+        },800);
+      }
+      foundEl.textContent = found;
+    }
+
+    function resetTurn(){ first=null; second=null; }
+
+    document.getElementById('restart').addEventListener('click', ()=>{
+      boardCards = shuffle(cards.slice());
+      found=0; foundEl.textContent=found; render();
+    });
+
+    document.getElementById('showAll').addEventListener('click', ()=>{
+      document.querySelectorAll('.card').forEach(c=>c.classList.add('flipped'));
+      // μαρκάρε όλα ως matched
+      setTimeout(()=>{ document.querySelectorAll('.card').forEach(c=>c.classList.add('matched')); found = pairs.length; foundEl.textContent=found; },300);
+    });
+
+    // αρχική απόδοση
+    render();
+  </script>
+</body>
+</html>
